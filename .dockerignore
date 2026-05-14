@@ -1,0 +1,12 @@
+__pycache__
+*.py[cod]
+venv
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+frontend/build
+backend/uploads
+clustering.db
+.DS_Store
+.git

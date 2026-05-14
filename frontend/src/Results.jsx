@@ -10,7 +10,8 @@ const Results = () => {
   const [selectedImage, setSelectedImage] = useState(null);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
-  const API_URL = 'http://127.0.0.1:8000';
+  const API_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:8000/api';
+  const BACKEND_URL = process.env.REACT_APP_BACKEND_URL || 'http://127.0.0.1:8000';
 
   // Color palette for different groups
   const groupColors = [
@@ -291,10 +292,10 @@ const Results = () => {
                 <div className="cluster-grid">
                   {clusters[clusterId].map((image) => (
                     <div key={image.id} className="image-card"
-                      onClick={() => setSelectedImage(API_URL + image.url)}
+                      onClick={() => setSelectedImage(BACKEND_URL + image.url)}
                       style={{ borderColor: colorTheme.border }}>
                       <div className="image-wrapper">
-                        <img src={API_URL + image.url} alt={image.filename} loading="lazy" />
+                        <img src={BACKEND_URL + image.url} alt={image.filename} loading="lazy" />
                       </div>
                       <div className="image-info">
                         <span className="image-filename">{image.filename}</span>

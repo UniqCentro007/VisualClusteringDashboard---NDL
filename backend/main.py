@@ -1,6 +1,6 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 import os
 import shutil
@@ -11,6 +11,11 @@ from pathlib import Path
 from embeddings import extract_embedding
 from clustering import run_clustering
 from database import init_db, add_image, update_clusters, get_all_images, clear_database
+
+BASE_DIR = Path(__file__).resolve().parent
+FRONTEND_BUILD_DIR = BASE_DIR.parent / "frontend" / "build"
+
+API_PREFIX = "/api"
 
 app = FastAPI()
 
@@ -27,7 +32,7 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 
 init_db()
 
-@app.post("/upload")
+@app.post(API_PREFIX + "/upload")
 async def upload_image(file: UploadFile = File(...)):
     """Upload an image and extract its features"""
     try:
@@ -65,7 +70,7 @@ async def upload_image(file: UploadFile = File(...)):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/cluster")
+@app.get(API_PREFIX + "/cluster")
 async def cluster_images(eps: float = 0.25, min_samples: int = 2):
     """Perform clustering on uploaded images using DBSCAN"""
     try:
@@ -130,7 +135,7 @@ async def cluster_images(eps: float = 0.25, min_samples: int = 2):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/cluster/stats/{cluster_id}")
+@app.get(API_PREFIX + "/cluster/stats/{cluster_id}")
 async def get_cluster_stats(cluster_id: int):
     """Get statistics for a specific cluster"""
     try:
@@ -180,7 +185,7 @@ async def get_cluster_stats(cluster_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/download/cluster/{cluster_id}")
+@app.get(API_PREFIX + "/download/cluster/{cluster_id}")
 async def download_cluster(cluster_id: int):
     """Download all images in a cluster as ZIP"""
     try:
@@ -211,7 +216,7 @@ async def download_cluster(cluster_id: int):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/images")
+@app.get(API_PREFIX + "/images")
 async def get_images():
     """Get all uploaded images"""
     try:
@@ -235,7 +240,7 @@ async def get_images():
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.delete("/clear")
+@app.delete(API_PREFIX + "/clear")
 async def clear_all():
     """Clear all uploaded images and database"""
     try:
@@ -255,17 +260,20 @@ async def clear_all():
 
 @app.get("/")
 async def root():
-    """Root endpoint"""
+    """Serve the frontend UI when available or return API information."""
+    if FRONTEND_BUILD_DIR.exists():
+        return FileResponse(FRONTEND_BUILD_DIR / "index.html")
+
     return {
         "message": "Visual Clustering API - DINOv2 + DBSCAN",
         "version": "3.0",
         "endpoints": {
-            "POST /upload": "Upload an image",
-            "GET /cluster": "Cluster images (params: eps, min_samples)",
-            "GET /cluster/stats/{id}": "Get cluster statistics",
-            "GET /download/cluster/{id}": "Download cluster as ZIP",
-            "GET /images": "Get all images",
-            "DELETE /clear": "Clear all data"
+            "POST /api/upload": "Upload an image",
+            "GET /api/cluster": "Cluster images (params: eps, min_samples)",
+            "GET /api/cluster/stats/{id}": "Get cluster statistics",
+            "GET /api/download/cluster/{id}": "Download cluster as ZIP",
+            "GET /api/images": "Get all images",
+            "DELETE /api/clear": "Clear all data"
         },
         "clustering_tips": {
             "strict_separation": "Use eps=0.20 to separate dogs, cats, humans, cars",
@@ -277,8 +285,18 @@ async def root():
 
 try:
     app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+    if FRONTEND_BUILD_DIR.exists():
+        app.mount("/static", StaticFiles(directory=FRONTEND_BUILD_DIR / "static"), name="static")
+        app.mount("/assets", StaticFiles(directory=FRONTEND_BUILD_DIR / "assets"), name="assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def single_page_app(full_path: str):
+            candidate = FRONTEND_BUILD_DIR / full_path
+            if candidate.exists() and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(FRONTEND_BUILD_DIR / "index.html")
 except Exception as e:
-    print(f"Note: Could not mount uploads directory: {e}")
+    print(f"Note: Could not mount uploads or frontend directories: {e}")
 
 
 if __name__ == "__main__":
